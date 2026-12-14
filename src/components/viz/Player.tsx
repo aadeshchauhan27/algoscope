@@ -18,6 +18,7 @@ const PLAYERS: Record<string, ComponentType> = {
   "two-sum": load(() => import("@/content/dsa/two-sum")),
   "binary-search": load(() => import("@/content/dsa/binary-search")),
   "maximum-subarray": load(() => import("@/content/dsa/maximum-subarray")),
+  "climbing-stairs": load(() => import("@/content/dsa/climbing-stairs")),
 };
 
 export function Player({ slug }: { slug: string }) {
