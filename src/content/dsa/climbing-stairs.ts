@@ -9,7 +9,7 @@ function recursionSteps({ n }: In): Step[] {
   const stack: number[] = [];
   const times = Array.from({ length: n + 1 }, () => 0);
   let calls = 0;
-  const view = (): Item[] => stack.map((k, d) => ({ v: k, sub: d === 0 ? "first call" : `depth ${d}` }));
+  const view = (): Item[] => stack.map((k, d) => ({ v: k, sub: `depth ${d}` }));
   const counts = (k: number, state: CellState): Row[] => [
     {
       label: "times ways(k) was solved",
