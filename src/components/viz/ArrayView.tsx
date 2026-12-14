@@ -1,6 +1,6 @@
 import type { CellState, Item } from "@/content/types";
 
-const PTR_COLOR: Record<string, string> = { i: "b", lo: "b", left: "b", j: "c", hi: "c", right: "c", mid: "g" };
+const PTR_COLOR: Record<string, string> = { i: "b", lo: "b", left: "b", j: "c", hi: "c", right: "c", mid: "g", a: "b", b: "c" };
 
 /** Boxes for an array, with named pointers that slide between cells. */
 export function ArrayView({
