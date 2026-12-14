@@ -16,6 +16,7 @@ const load = (get: () => Promise<{ default: Problem<any> }>) =>
 // Add one line per problem.
 const PLAYERS: Record<string, ComponentType> = {
   "two-sum": load(() => import("@/content/dsa/two-sum")),
+  "binary-search": load(() => import("@/content/dsa/binary-search")),
 };
 
 export function Player({ slug }: { slug: string }) {

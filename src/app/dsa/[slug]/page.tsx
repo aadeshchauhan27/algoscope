@@ -117,7 +117,7 @@ export default async function DsaProblemPage({ params }: Props) {
           <div className="lv-text">
             <h2>Watch the {Math.round(p.video.seconds / 60)}-minute explainer</h2>
             <p className="mute">
-              Narrated slowly in plain English: all three solutions, one small step at a time, with the code highlighting as
+              Narrated slowly in plain English: {p.approaches.length === 1 ? "the solution" : `all ${["", "", "two", "three", "four", "five"][p.approaches.length] ?? p.approaches.length} solutions`}, one small step at a time, with the code highlighting as
               it runs.
             </p>
             <details className="transcript">
