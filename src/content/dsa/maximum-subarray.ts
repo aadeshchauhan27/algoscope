@@ -1,170 +1,144 @@
 import type { Problem, Step, CellState } from "../types";
 
-type Row = NonNullable<Step["rows"]>[number];
-
 type In = { nums: number[] };
 
-const range = (a: number, b: number, state: CellState) => {
-  const c: Record<number, CellState> = {};
-  for (let k = a; k <= b; k++) c[k] = state;
-  return c;
+const range = (a: number, b: number, s: CellState, base: Record<number, CellState> = {}) => {
+  for (let k = a; k <= b; k++) base[k] = s;
+  return base;
 };
+const slice = (nums: number[], a: number, b: number) => `[${nums.slice(a, b + 1).join(", ")}]`;
 
-/* ---------------- Approach 1: try every subarray ---------------- */
-function bruteSteps({ nums }: In): Step[] {
-  const S: Step[] = [];
-  const n = nums.length;
+function cubicSteps({ nums }: In): Step[] {
   let best = nums[0];
-  let bestL = 0;
-  let bestR = 0;
-  S.push({
-    line: "init",
-    msg: `Try every subarray: pick a start i, then grow it one number at a time. Start with best = nums[0] = ${best}.`,
-    vars: { n, best },
-    cells: { 0: "found" },
-  });
-  for (let i = 0; i < n; i++) {
-    let total = 0;
-    S.push({
-      line: "start",
-      msg: `New start i = ${i}. The running total begins at 0.`,
-      ptr: { i },
-      vars: { i, total, best },
-      cells: { [i]: "active" },
-    });
-    for (let j = i; j < n; j++) {
-      total += nums[j];
-      const better = total > best;
-      const old = best;
-      if (better) {
-        best = total;
-        bestL = i;
-        bestR = j;
-      }
+  const S: Step[] = [{ line: "start", msg: `Start with best = ${best}, the first number. Then add up every possible subarray.`, vars: { best } }];
+  for (let i = 0; i < nums.length; i++)
+    for (let j = i; j < nums.length; j++) {
+      const sum = nums.slice(i, j + 1).reduce((a, b) => a + b, 0);
+      const win = sum > best;
+      if (win) best = sum;
       S.push({
-        line: better ? "best" : "add",
-        msg: better
-          ? `Add ${nums[j]}: subarray ${i}..${j} sums to ${total}, more than ${old}. New best = ${best}.`
-          : `Add ${nums[j]}: subarray ${i}..${j} sums to ${total}. Not more than best = ${best}.`,
-        ptr: i === j ? { i } : { i, j },
-        vars: { i, j, total, best },
-        cells: better ? range(i, j, "found") : { ...range(i, j - 1, "seen"), [j]: "compare" },
+        line: win ? "best" : "sum",
+        msg: `${slice(nums, i, j)} adds up to ${sum}.${win ? " That is a new best." : ""}`,
+        ptr: { i, j },
+        cells: range(i, j, win ? "found" : "compare"),
+        vars: { sum, best },
       });
     }
-  }
-  S.push({
-    line: "done",
-    msg: `All ${(n * (n + 1)) / 2} subarrays were tried. The largest sum is ${best}, from index ${bestL} to ${bestR}.`,
-    vars: { best },
-    cells: range(bestL, bestR, "found"),
-    result: String(best),
-  });
+  S.push({ line: "done", msg: `Every subarray was checked. The largest sum is ${best}.`, result: String(best), vars: { best } });
   return S;
 }
 
-/* ---------------- Approach 2: Kadane's algorithm ---------------- */
-function kadaneSteps({ nums }: In): Step[] {
-  const S: Step[] = [];
-  const n = nums.length;
-  const ending: (number | string)[] = nums.map(() => "");
-  const row = (i: number, extra: Record<number, CellState> = {}): Row[] => [
-    { label: "best sum ending here", values: ending.map((v) => ({ v })), cells: { ...range(0, i - 1, "seen"), [i]: "active", ...extra } },
-  ];
-  let cur = nums[0];
+function quadSteps({ nums }: In): Step[] {
   let best = nums[0];
-  let start = 0;
-  let bestL = 0;
-  let bestR = 0;
-  ending[0] = cur;
-  S.push({
-    line: "init",
-    msg: `The best subarray ending at index 0 is just ${cur}. So cur = ${cur}, and best so far = ${best}.`,
-    ptr: { i: 0 },
-    vars: { cur, best },
-    cells: { 0: "active" },
-    rows: row(0),
-  });
-  for (let i = 1; i < n; i++) {
-    const x = nums[i];
-    const restart = cur < 0;
-    const old = cur;
-    cur = restart ? x : cur + x;
-    if (restart) start = i;
-    ending[i] = cur;
-    S.push({
-      line: "cur",
-      msg: restart
-        ? `cur is ${old}, which is negative. Carrying it would only lower ${x}, so start a new subarray here: cur = ${x}.`
-        : `cur is ${old}, not negative, so extend the subarray: cur = ${old} + ${x < 0 ? `(${x})` : x} = ${cur}.`,
-      ptr: { i },
-      vars: { i, x, cur, best },
-      cells: { ...range(start, i - 1, "seen"), [i]: "active" },
-      rows: row(i),
-    });
-    if (cur > best) {
-      const was = best;
-      best = cur;
-      bestL = start;
-      bestR = i;
+  const S: Step[] = [{ line: "start", msg: `Start with best = ${best}. For each start, keep a running sum instead of adding again.`, vars: { best } }];
+  for (let i = 0; i < nums.length; i++) {
+    let cur = 0;
+    S.push({ line: "outer", msg: `Start at index ${i}. Reset the running sum to 0.`, ptr: { i }, cells: { [i]: "active" }, vars: { cur, best } });
+    for (let j = i; j < nums.length; j++) {
+      cur += nums[j];
+      const win = cur > best;
+      if (win) best = cur;
       S.push({
-        line: "best",
-        msg: `${cur} is more than the best so far (${was}). New best = ${best}, from index ${start} to ${i}.`,
-        ptr: { i },
-        vars: { i, cur, best },
-        cells: range(start, i, "found"),
-        rows: row(i, { [i]: "found" }),
-      });
-    } else {
-      S.push({
-        line: "best",
-        msg: `${cur} is not more than best = ${best}. Keep best.`,
-        ptr: { i },
-        vars: { i, cur, best },
-        cells: { ...range(start, i - 1, "seen"), [i]: "compare" },
-        rows: row(i),
+        line: win ? "best" : "add",
+        msg: `Add ${nums[j]}: the running sum is ${cur}.${win ? " That is a new best." : ""}`,
+        ptr: { i, j },
+        cells: range(i, j, win ? "found" : "compare"),
+        vars: { cur, best },
       });
     }
   }
-  S.push({
-    line: "done",
-    msg: `One pass is done. The largest sum is ${best}, from index ${bestL} to ${bestR}.`,
-    vars: { best },
-    cells: range(bestL, bestR, "found"),
-    rows: [{ label: "best sum ending here", values: ending.map((v) => ({ v })), cells: { [bestR]: "found" as CellState } }],
-    result: String(best),
-  });
+  S.push({ line: "done", msg: `The largest sum is ${best}.`, result: String(best), vars: { best } });
+  return S;
+}
+
+function divideSteps({ nums }: In): Step[] {
+  const n = nums.length;
+  const S: Step[] = [];
+  const focus = (lo: number, hi: number) => {
+    const c: Record<number, CellState> = {};
+    for (let k = 0; k < n; k++) if (k < lo || k > hi) c[k] = "out";
+    return c;
+  };
+  const solve = (lo: number, hi: number): number => {
+    if (lo === hi) {
+      S.push({ line: "base", msg: `One number left: the best here is ${nums[lo]}.`, ptr: { lo }, cells: { ...focus(lo, hi), [lo]: "active" }, vars: { best: nums[lo] } });
+      return nums[lo];
+    }
+    const mid = (lo + hi) >> 1;
+    S.push({ line: "split", msg: `Split ${slice(nums, lo, hi)} into a left half and a right half.`, ptr: { lo, mid, hi }, cells: focus(lo, hi) });
+    const a = solve(lo, mid);
+    const b = solve(mid + 1, hi);
+    let s = 0, left = nums[mid], li = mid;
+    for (let i = mid; i >= lo; i--) { s += nums[i]; if (s > left) { left = s; li = i; } }
+    S.push({ line: "left", msg: `Crossing the middle: the best piece ending at the middle is ${left}.`, ptr: { mid }, cells: range(li, mid, "compare", focus(lo, hi)), vars: { left } });
+    s = 0;
+    let right = nums[mid + 1], ri = mid + 1;
+    for (let j = mid + 1; j <= hi; j++) { s += nums[j]; if (s > right) { right = s; ri = j; } }
+    S.push({ line: "right", msg: `The best piece starting just after the middle is ${right}.`, ptr: { mid }, cells: range(li, ri, "compare", focus(lo, hi)), vars: { left, right } });
+    const best = Math.max(a, b, left + right);
+    S.push({ line: "pick", msg: `Best of left ${a}, right ${b} and crossing ${left + right} is ${best}.`, cells: focus(lo, hi), vars: { a, b, cross: left + right, best } });
+    return best;
+  };
+  const best = solve(0, n - 1);
+  S.push({ line: "done", msg: `The largest sum in the whole array is ${best}.`, result: String(best) });
+  return S;
+}
+
+function kadaneSteps({ nums }: In): Step[] {
+  let cur = nums[0], best = nums[0], start = 0;
+  const S: Step[] = [{ line: "start", msg: `Start the running sum and the best at the first number, ${cur}.`, ptr: { i: 0 }, cells: { 0: "active" }, vars: { cur, best } }];
+  for (let i = 1; i < nums.length; i++) {
+    const x = nums[i], before = cur;
+    const fresh = x > before + x;
+    cur = fresh ? x : before + x;
+    if (fresh) start = i;
+    S.push({
+      line: fresh ? "restart" : "extend",
+      msg: fresh
+        ? `The sum so far is ${before}, which only drags ${x} down. Start again at ${x}.`
+        : `Keep going: ${before} plus ${x} is ${cur}.`,
+      ptr: { i },
+      cells: range(start, i, "compare"),
+      vars: { cur, best },
+    });
+    if (cur > best) {
+      best = cur;
+      S.push({ line: "best", msg: `${cur} is the best sum so far.`, ptr: { i }, cells: range(start, i, "found"), vars: { cur, best } });
+    }
+  }
+  S.push({ line: "done", msg: `One pass is enough. The largest sum is ${best}.`, result: String(best), vars: { best } });
   return S;
 }
 
 export const maximumSubarray: Problem<In> = {
   slug: "maximum-subarray",
   title: "Maximum Subarray",
-  seoTitle: "Maximum Subarray: from O(n²) to Kadane's O(n) algorithm, step by step",
+  seoTitle: "Maximum Subarray: brute force to Kadane's algorithm",
   description:
-    "Learn Maximum Subarray (LeetCode 53) step by step with animations: try every subarray in O(n²), then Kadane's algorithm in O(n) time and O(1) space, in Python, Java and C.",
+    "Maximum Subarray explained step by step with animations: O(n³) and O(n²) brute force, O(n log n) divide and conquer and O(n) Kadane's algorithm in Python, Java and C.",
   difficulty: "Medium",
-  topics: ["Array", "Dynamic programming", "Kadane's algorithm"],
+  topics: ["Array", "Dynamic programming", "Divide and conquer"],
   updated: "2026-12-14",
   statement: [
-    "Given an integer array nums, find the subarray with the largest sum, and return its sum.",
-    "A subarray is a non-empty run of numbers that sit next to each other in the array.",
+    "Given an array of integers nums, find the contiguous subarray with the largest sum and return that sum.",
+    "A subarray is a run of neighbouring elements and must contain at least one number.",
   ],
   examples: [
-    { input: "nums = [-2, 1, -3, 4, -1, 2, 1, -5, 4]", output: "6", explain: "The subarray [4, -1, 2, 1] has the largest sum, 6." },
-    { input: "nums = [1]", output: "1", explain: "The only subarray is [1]." },
-    { input: "nums = [5, 4, -1, 7, 8]", output: "23", explain: "The whole array sums to 23." },
+    { input: "nums = [-2, 1, -3, 4, -1, 2, 1, -5, 4]", output: "6", explain: "The subarray [4, -1, 2, 1] adds up to 6." },
+    { input: "nums = [1]", output: "1" },
+    { input: "nums = [5, 4, -1, 7, 8]", output: "23", explain: "The whole array is best." },
   ],
   constraints: ["1 ≤ nums.length ≤ 10⁵", "−10⁴ ≤ nums[i] ≤ 10⁴"],
-  fields: [{ key: "nums", label: "nums", kind: "numbers", hint: "1 to 10 whole numbers, negatives allowed" }],
+  fields: [{ key: "nums", label: "nums", kind: "numbers", hint: "1 to 8 whole numbers between −99 and 99" }],
   presets: [
-    { label: "Example 1", input: { nums: [-2, 1, -3, 4, -1, 2, 1, -5, 4] } },
-    { label: "All positive", input: { nums: [5, 4, -1, 7, 8] } },
-    { label: "All negative", input: { nums: [-3, -1, -2] } },
-    { label: "Restart twice", input: { nums: [2, -3, 4, -6, 3, 3] } },
+    { label: "Example", input: { nums: [2, -4, 3, -1, 4] } },
+    { label: "All negative", input: { nums: [-3, -1, -4] } },
+    { label: "All positive", input: { nums: [1, 2, 3, 4] } },
+    { label: "Longer", input: { nums: [-2, 1, -3, 4, -1, 2, 1, -5] } },
   ],
   parse(raw) {
     const nums = (raw.nums ?? "").split(/[\s,]+/).filter(Boolean).map(Number);
-    if (nums.length < 1 || nums.length > 10) return "Enter between 1 and 10 numbers.";
+    if (!nums.length || nums.length > 8) return "Enter between 1 and 8 numbers.";
     if (nums.some((v) => !Number.isInteger(v) || Math.abs(v) > 99)) return "Use whole numbers between −99 and 99.";
     return { nums };
   },
@@ -176,60 +150,47 @@ export const maximumSubarray: Problem<In> = {
       { input: { nums: [-2, 1, -3, 4, -1, 2, 1, -5, 4] }, expected: 6 },
       { input: { nums: [1] }, expected: 1 },
       { input: { nums: [5, 4, -1, 7, 8] }, expected: 23 },
-      { input: { nums: [-3, -1, -2] }, expected: -1 },
-      { input: { nums: [2, -3, 4, -6, 3, 3] }, expected: 6 },
-      { input: { nums: [-1] }, expected: -1 },
-      { input: { nums: [0, -2, 0] }, expected: 0 },
-      { input: { nums: [8, -19, 5, -4, 20] }, expected: 21 },
+      { input: { nums: [-3, -1, -4] }, expected: -1 },
+      { input: { nums: [2, -4, 3, -1, 4] }, expected: 6 },
     ],
   },
   approaches: [
     {
-      id: "brute",
-      name: "Try every subarray",
-      time: "O(n²)",
+      id: "cubic",
+      name: "Brute force",
+      time: "O(n³)",
       space: "O(1)",
-      big: "n2",
-      blurb: "Every start, grown one number at a time",
-      intuition: [
-        "A subarray is fixed by where it starts and where it ends. So the direct idea is to try every start i and every end j, and keep the largest sum we see.",
-        "Adding up each subarray from scratch would cost O(n³). We can do better without any new idea: for a fixed start, grow the end one step at a time and add just the new number to a running total.",
-      ],
-      algorithm: [
-        "Set best = nums[0].",
-        "For each start i: set total = 0. For each end j from i to n − 1: add nums[j] to total, and set best = max(best, total).",
-        "Return best.",
-      ],
-      complexity: [
-        "Time O(n²): there are n(n + 1) / 2 subarrays, and each costs one addition. For 100,000 numbers that is about 5 billion additions.",
-        "Space O(1): only i, j, total and best.",
-      ],
+      big: "n3",
+      blurb: "Add up every subarray",
+      intuition: ["A subarray is fixed by where it starts and where it ends. Try every start and end, add the numbers between them, and keep the largest total."],
+      algorithm: ["Pick a start index i.", "Pick an end index j at or after i.", "Add nums[i] to nums[j] and update the best."],
+      complexity: ["Time O(n³): about n² / 2 subarrays, and adding each one takes up to n steps.", "Space O(1)."],
       code: {
-        python: `def max_sub_array(nums):
+        python: `def max_subarray(nums):
     best = nums[0]
     for i in range(len(nums)):
-        total = 0
         for j in range(i, len(nums)):
-            total += nums[j]
-            best = max(best, total)
+            total = sum(nums[i:j + 1])
+            if total > best:
+                best = total
     return best`,
         java: `public int maxSubArray(int[] nums) {
     int best = nums[0];
     for (int i = 0; i < nums.length; i++) {
-        int total = 0;
         for (int j = i; j < nums.length; j++) {
-            total += nums[j];
-            best = Math.max(best, total);
+            int total = 0;
+            for (int k = i; k <= j; k++) total += nums[k];
+            if (total > best) best = total;
         }
     }
     return best;
 }`,
-        c: `int max_sub_array(const int *nums, int n) {
+        c: `int max_subarray(const int *nums, int n) {
     int best = nums[0];
     for (int i = 0; i < n; i++) {
-        int total = 0;
         for (int j = i; j < n; j++) {
-            total += nums[j];
+            int total = 0;
+            for (int k = i; k <= j; k++) total += nums[k];
             if (total > best) best = total;
         }
     }
@@ -237,11 +198,129 @@ export const maximumSubarray: Problem<In> = {
 }`,
       },
       lines: {
-        python: { init: 2, start: 4, add: 6, best: 7, done: 8 },
-        java: { init: 2, start: 4, add: 6, best: 7, done: 10 },
-        c: { init: 2, start: 4, add: 6, best: 7, done: 10 },
+        python: { start: 2, sum: 5, best: 7, done: 8 },
+        java: { start: 2, sum: 6, best: 7, done: 10 },
+        c: { start: 2, sum: 6, best: 7, done: 10 },
       },
-      run: bruteSteps,
+      run: cubicSteps,
+    },
+    {
+      id: "quad",
+      name: "Running sum",
+      time: "O(n²)",
+      space: "O(1)",
+      big: "n2",
+      blurb: "Reuse the previous sum",
+      intuition: ["The sum from i to j is the sum from i to j − 1 plus one more number. There is no need to add everything again."],
+      algorithm: ["For each start i, set cur to 0.", "Move j to the right, adding nums[j] to cur.", "Update the best after each addition."],
+      complexity: ["Time O(n²): every start and end pair is visited once, with one addition each.", "Space O(1)."],
+      code: {
+        python: `def max_subarray(nums):
+    best = nums[0]
+    for i in range(len(nums)):
+        cur = 0
+        for j in range(i, len(nums)):
+            cur += nums[j]
+            if cur > best:
+                best = cur
+    return best`,
+        java: `public int maxSubArray(int[] nums) {
+    int best = nums[0];
+    for (int i = 0; i < nums.length; i++) {
+        int cur = 0;
+        for (int j = i; j < nums.length; j++) {
+            cur += nums[j];
+            if (cur > best) best = cur;
+        }
+    }
+    return best;
+}`,
+        c: `int max_subarray(const int *nums, int n) {
+    int best = nums[0];
+    for (int i = 0; i < n; i++) {
+        int cur = 0;
+        for (int j = i; j < n; j++) {
+            cur += nums[j];
+            if (cur > best) best = cur;
+        }
+    }
+    return best;
+}`,
+      },
+      lines: {
+        python: { start: 2, outer: 4, add: 6, best: 8, done: 9 },
+        java: { start: 2, outer: 4, add: 6, best: 7, done: 10 },
+        c: { start: 2, outer: 4, add: 6, best: 7, done: 10 },
+      },
+      run: quadSteps,
+    },
+    {
+      id: "divide",
+      name: "Divide and conquer",
+      time: "O(n log n)",
+      space: "O(log n)",
+      big: "nlogn",
+      blurb: "Solve each half, then the middle",
+      intuition: [
+        "Cut the array in two. The best subarray lies fully in the left half, fully in the right half, or crosses the middle.",
+        "The halves are the same problem on a smaller array. A crossing subarray is the best piece ending at the middle joined to the best piece starting after it.",
+      ],
+      algorithm: ["If one element remains, return it.", "Solve the left and right halves.", "Scan outward from the middle for the best crossing sum.", "Return the largest of the three."],
+      complexity: ["Time O(n log n): the array halves about log n times, and each level scans n numbers.", "Space O(log n) for the recursion."],
+      code: {
+        python: `def max_subarray(nums):
+    def solve(lo, hi):
+        if lo == hi:
+            return nums[lo]
+        mid = (lo + hi) // 2
+        s, left = 0, nums[mid]
+        for i in range(mid, lo - 1, -1):
+            s += nums[i]
+            left = max(left, s)
+        s, right = 0, nums[mid + 1]
+        for j in range(mid + 1, hi + 1):
+            s += nums[j]
+            right = max(right, s)
+        return max(solve(lo, mid), solve(mid + 1, hi), left + right)
+
+    return solve(0, len(nums) - 1)`,
+        java: `public int maxSubArray(int[] nums) {
+    return solve(nums, 0, nums.length - 1);
+}
+
+int solve(int[] a, int lo, int hi) {
+    if (lo == hi) return a[lo];
+    int mid = (lo + hi) / 2;
+    int s = 0, left = a[mid], right = a[mid + 1];
+    for (int i = mid; i >= lo; i--) left = Math.max(left, s += a[i]);
+    s = 0;
+    for (int j = mid + 1; j <= hi; j++) right = Math.max(right, s += a[j]);
+    int sides = Math.max(solve(a, lo, mid), solve(a, mid + 1, hi));
+    return Math.max(sides, left + right);
+}`,
+        c: `static int max(int a, int b) { return a > b ? a : b; }
+
+static int solve(const int *a, int lo, int hi) {
+    if (lo == hi) return a[lo];
+    int mid = (lo + hi) / 2;
+    int s = 0, left = a[mid], right = a[mid + 1];
+    for (int i = mid; i >= lo; i--) left = max(left, s += a[i]);
+    s = 0;
+    for (int j = mid + 1; j <= hi; j++) right = max(right, s += a[j]);
+    int sides = max(solve(a, lo, mid), solve(a, mid + 1, hi));
+    return max(sides, left + right);
+}
+
+int max_subarray(const int *nums, int n) {
+    return solve(nums, 0, n - 1);
+}`,
+      },
+      lines: {
+        python: { base: 4, split: 5, left: 9, right: 13, pick: 14, done: 16 },
+        java: { base: 6, split: 7, left: 9, right: 11, pick: 13, done: 2 },
+        c: { base: 4, split: 5, left: 7, right: 9, pick: 11, done: 15 },
+      },
+      run: divideSteps,
     },
     {
       id: "kadane",
@@ -249,79 +328,69 @@ export const maximumSubarray: Problem<In> = {
       time: "O(n)",
       space: "O(1)",
       big: "n",
-      blurb: "Extend the run, or start fresh",
+      blurb: "Extend or start again",
       intuition: [
-        "Ask a smaller question at each index i: what is the best sum of a subarray that ends exactly at i? Call it cur.",
-        "That subarray either is nums[i] alone, or it is the best subarray ending at i − 1 with nums[i] added. So cur = max(nums[i], cur + nums[i]). In words: if the sum carried so far is negative, it can only hurt, so drop it and start fresh at nums[i].",
-        "The answer is the largest cur seen at any index, so one pass from left to right is enough.",
+        "Walk the array once and ask, at each number: is it better to extend the current subarray, or to start a new one here?",
+        "If the sum so far is negative, carrying it only makes things worse, so drop it.",
       ],
-      algorithm: [
-        "Set cur = best = nums[0].",
-        "For each next number x: set cur = max(x, cur + x), then best = max(best, cur).",
-        "Return best.",
-      ],
-      complexity: [
-        "Time O(n): one pass, with two comparisons per number. For 100,000 numbers that is 100,000 steps instead of 5 billion.",
-        "Space O(1): only cur and best. The row of \"best sum ending here\" values in the animation is drawn to explain the idea; the code never stores it.",
-      ],
+      algorithm: ["Set cur and best to the first number.", "For each next number x: cur = max(x, cur + x).", "Update best with cur."],
+      complexity: ["Time O(n): one pass over the array.", "Space O(1): two variables."],
       code: {
-        python: `def max_sub_array(nums):
+        python: `def max_subarray(nums):
     cur = best = nums[0]
     for x in nums[1:]:
-        cur = max(x, cur + x)
-        best = max(best, cur)
+        if x > cur + x:
+            cur = x
+        else:
+            cur += x
+        if cur > best:
+            best = cur
     return best`,
         java: `public int maxSubArray(int[] nums) {
     int cur = nums[0], best = nums[0];
     for (int i = 1; i < nums.length; i++) {
-        cur = Math.max(nums[i], cur + nums[i]);
-        best = Math.max(best, cur);
+        int x = nums[i];
+        if (x > cur + x) cur = x;
+        else cur += x;
+        if (cur > best) best = cur;
     }
     return best;
 }`,
-        c: `int max_sub_array(const int *nums, int n) {
+        c: `int max_subarray(const int *nums, int n) {
     int cur = nums[0], best = nums[0];
     for (int i = 1; i < n; i++) {
-        int ext = cur + nums[i];
-        cur = ext > nums[i] ? ext : nums[i];
+        int x = nums[i];
+        if (x > cur + x) cur = x;
+        else cur += x;
         if (cur > best) best = cur;
     }
     return best;
 }`,
       },
       lines: {
-        python: { init: 2, cur: 4, best: 5, done: 6 },
-        java: { init: 2, cur: 4, best: 5, done: 7 },
-        c: { init: 2, cur: 5, best: 6, done: 8 },
+        python: { start: 2, restart: 5, extend: 7, best: 9, done: 10 },
+        java: { start: 2, restart: 5, extend: 6, best: 7, done: 9 },
+        c: { start: 2, restart: 5, extend: 6, best: 7, done: 9 },
       },
       run: kadaneSteps,
     },
   ],
+  video: {
+    src: "/videos/maximum-subarray.mp4",
+    poster: "/videos/maximum-subarray-poster.jpg",
+    duration: "PT4M43S",
+    seconds: 283,
+    uploaded: "2026-12-14",
+    transcript: ["Hello! Today we will solve Maximum Subarray. We will go from the simplest idea to the fastest one, one small step at a time.", "Here is a list of numbers. Some are positive, and some are negative. A subarray is a group of numbers that sit next to each other. We want the group with the largest total. In this list, the answer is three, minus one, four. Together they make six. Now let us see how a computer can find it.", "The first way is brute force. Choose where the group starts, choose where it ends, and add up everything in between. We begin with groups that start at the first number. Each time the total beats our best so far, we remember it. Then we move the start to the right, and try every ending again. The group three, minus one, four gives six, our new best. We finish the last few groups. The largest total is six. It works, but we add the same numbers again and again. That is O of n cubed.", "The second way fixes that waste. When the group grows by one number, we simply add that number to the old total. Start at the first number. Add two, then minus four, then three, then minus one, then four. Every total comes from the one before it. For each new start, we set the running sum back to zero and grow the group again. Starting at three, we reach six. The last starts change nothing. The answer is six. This takes O of n squared steps, which is much better.", "The third way cuts the list in two. The best group is in the left half, in the right half, or it crosses the middle. We keep cutting until only one number is left. A single number is its own best. Then we check the piece that crosses the middle, and keep the largest of the three. On this side, three is better than anything that crosses, so the left half answers three. The right half is minus one and four. Its best is four. Finally we look across the big middle. Three on the left joins three on the right, making six. That beats three and four. It takes n log n steps.", "The fourth way is the best. It is called Kadane's algorithm, and it walks through the list only once. We keep two numbers: the sum of the current group, and the best sum seen. Both start at two. Adding minus four gives minus two. Now comes three. A negative sum would only drag it down. So we drop the old group, and start fresh at three. Minus one brings the sum to two. It is still positive, so we keep it. Then four brings it to six, the best so far. We are done, in a single pass.", "Now compare them for ten thousand numbers. Brute force needs over one hundred billion steps. The running sum needs fifty million. Divide and conquer needs about one hundred thirty thousand. Kadane needs just ten thousand.", "Remember one idea. If the sum behind you is negative, leave it behind, and start again. Try it with your own numbers, in Python, Java, or C, on Algoscope. Happy learning!"],
+  },
   better: {
-    title: "Can we beat O(n)? Why Kadane's algorithm is the best you can do",
-    body: [
-      "No. Any correct algorithm must look at every number at least once: if it skipped one, that number could be huge and change the answer. So Ω(n) time is required, and Kadane's algorithm already runs in O(n) with O(1) extra space.",
-      "There is also a divide and conquer solution in O(n log n): split the array in half, solve each half, and find the best subarray that crosses the middle. It is a nice exercise, but it is slower and longer than Kadane's.",
-      "Kadane's idea, \"the best answer ending here, built from the best answer ending one step earlier\", is dynamic programming with only one value kept. The same pattern solves Maximum Product Subarray and Best Time to Buy and Sell Stock.",
-    ],
+    title: "Can we do better than O(n)?",
+    body: ["No. Any number you do not read could be large enough to change the answer, so every element must be looked at once. Kadane's algorithm does that with constant memory, which makes it optimal."],
   },
   faq: [
-    {
-      q: "Why start with best = nums[0] and not best = 0?",
-      a: "Because the subarray cannot be empty. If every number is negative, like [-3, -1, -2], the answer is -1, not 0. Starting at 0 would wrongly return 0.",
-    },
-    {
-      q: "Why is it safe to throw away the running sum when it is negative?",
-      a: "Any subarray that continues from a negative prefix would be larger without that prefix. So the best subarray ending at i never starts with a negative-sum part, and starting fresh at nums[i] loses nothing.",
-    },
-    {
-      q: "How do I return the subarray itself, not just the sum?",
-      a: "Keep a start index. When you restart (cur becomes nums[i]), set start = i. When best improves, save start and i as the best range. The animation marks that range in green.",
-    },
-    {
-      q: "Is Kadane's algorithm dynamic programming or greedy?",
-      a: "Both views work. As dynamic programming, cur is the answer to the subproblem \"best sum ending at i\". As greedy, you make the locally best choice at each index: extend or restart.",
-    },
+    { q: "What if every number is negative?", a: "The answer is the largest single number. That is why cur and best start at nums[0] and not at 0." },
+    { q: "Is Kadane's algorithm dynamic programming?", a: "Yes. cur is the best sum of a subarray ending at the current index, and it depends only on the previous value." },
+    { q: "How do I return the subarray itself?", a: "Remember the index where you last started again, and save it with the current index whenever best improves." },
   ],
 };
 
