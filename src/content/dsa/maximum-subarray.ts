@@ -95,7 +95,7 @@ function kadaneSteps({ nums }: In): Step[] {
       line: "cur",
       msg: restart
         ? `cur is ${old}, which is negative. Carrying it would only lower ${x}, so start a new subarray here: cur = ${x}.`
-        : `cur is ${old}, not negative, so extend the subarray: cur = ${old} + ${x} = ${cur}.`,
+        : `cur is ${old}, not negative, so extend the subarray: cur = ${old} + ${x < 0 ? `(${x})` : x} = ${cur}.`,
       ptr: { i },
       vars: { i, x, cur, best },
       cells: { ...range(start, i - 1, "seen"), [i]: "active" },
