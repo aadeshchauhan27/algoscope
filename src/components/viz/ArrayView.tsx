@@ -13,17 +13,19 @@ export function ArrayView({
   ptr?: Record<string, number>;
 }) {
   const n = values.length;
-  const names = Object.keys(ptr);
+  // Pointers on the same cell share one label ("lo mid"), so they never overlap.
+  const groups = new Map<number, string[]>();
+  for (const [name, pos] of Object.entries(ptr)) if (pos >= 0 && pos < n) groups.set(pos, [...(groups.get(pos) ?? []), name]);
   return (
     <div className="arr" style={{ "--n": n } as React.CSSProperties}>
       <div className="ptrs" aria-hidden="true">
-        {names.map((name) => (
+        {[...groups].map(([pos, names]) => (
           <span
-            key={name}
-            className={`ptr ${PTR_COLOR[name] ?? "b"}`}
-            style={{ "--p": ptr[name] } as React.CSSProperties}
+            key={names[0]}
+            className={`ptr ${PTR_COLOR[names.includes("mid") ? "mid" : names[0]] ?? "b"}`}
+            style={{ "--p": pos } as React.CSSProperties}
           >
-            {name}
+            {names.join(" ")}
           </span>
         ))}
       </div>
